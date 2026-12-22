@@ -1,0 +1,19 @@
+# Runtime Firecracker artifacts, VM disks, sockets, and SSH keys
+data/
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local tooling & OS artifacts
+.crush/
+.env
+.env.*
+*.log
+.DS_Store

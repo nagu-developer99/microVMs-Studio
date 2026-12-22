@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Firecracker MicroVM Studio</title>
+  <link rel="stylesheet" href="/static/vendor/xterm.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Firecracker MicroVM Studio</h1>
+        <p class="subtitle" id="sys-subtitle">Loading KVM &amp; Firecracker runtime...</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <div class="stat-chip">
+        <span class="stat-label">Active VMs</span>
+        <span class="stat-value" id="stat-active-vms">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Host vCPUs</span>
+        <span class="stat-value" id="stat-host-cpus">-</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Avail RAM</span>
+        <span class="stat-value" id="stat-host-ram">-</span>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/api/ssh-key" download="firecr_vm_key" title="Download private SSH key for host SSH access">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        SSH Key
+      </a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Launcher + Multi-VM Sessions -->
+    <aside class="sidebar">
+      <section class="panel launcher-panel">
+        <div class="panel-header">
+          <h2>Launch MicroVM</h2>
+          <span class="badge badge-accent">KVM Hardware</span>
+        </div>
+
+        <form id="launch-form" class="launch-form" autocomplete="off">
+          <div class="field-group">
+            <div class="field-header">
+              <label for="vm-name">Instance Name <span class="muted">(optional)</span></label>
+            </div>
+            <input
+              type="text"
+              id="vm-name"
+              class="text-input"
+              placeholder="Auto (e.g. fc-micro-01)"
+              maxlength="40"
+            />
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label for="mem-range">Memory</label>
+              <span class="field-readout" id="mem-readout">512 MiB</span>
+            </div>
+            <div class="preset-row" id="mem-presets">
+              <button type="button" class="preset-chip" data-mem="256">256 MB</button>
+              <button type="button" class="preset-chip active" data-mem="512">512 MB</button>
+              <button type="button" class="preset-chip" data-mem="1024">1 GB</button>
+              <button type="button" class="preset-chip" data-mem="2048">2 GB</button>
+              <button type="button" class="preset-chip" data-mem="4096">4 GB</button>
+            </div>
+            <input type="range" id="mem-range" min="128" max="8192" step="128" value="512" />
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label for="disk-range">Root Disk (ext4)</label>
+              <span class="field-readout" id="disk-readout">2.0 GiB</span>
+            </div>
+            <div class="preset-row" id="disk-presets">
+              <button type="button" class="preset-chip" data-disk="512">512 MB</button>
+              <button type="button" class="preset-chip" data-disk="1024">1 GB</button>
+              <button type="button" class="preset-chip active" data-disk="2048">2 GB</button>
+              <button type="button" class="preset-chip" data-disk="4096">4 GB</button>
+              <button type="button" class="preset-chip" data-disk="8192">8 GB</button>
+              <button type="button" class="preset-chip" data-disk="16384">16 GB</button>
+            </div>
+            <input type="range" id="disk-range" min="512" max="32768" step="512" value="2048" />
+          </div>
+
+          <div class="field-group">
+            <div class="field-header">
+              <label>vCPUs</label>
+              <span class="field-readout" id="vcpu-readout">2 vCPUs</span>
+            </div>
+            <div class="preset-row" id="vcpu-presets">
+              <button type="button" class="preset-chip" data-vcpu="1">1 vCPU</button>
+              <button type="button" class="preset-chip active" data-vcpu="2">2 vCPUs</button>
+              <button type="button" class="preset-chip" data-vcpu="4">4 vCPUs</button>
+              <button type="button" class="preset-chip" data-vcpu="8">8 vCPUs</button>
+            </div>
+          </div>
+
+          <button type="submit" id="play-btn" class="play-button" title="Spawn a new Firecracker microVM">
+            <span class="play-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M8 5.14v14l11-7-11-7z" />
+              </svg>
+            </span>
+            <span id="play-btn-label">Launch microVM</span>
+          </button>
+        </form>
+      </section>
+
+      <section class="panel sessions-panel">
+        <div class="panel-header">
+          <h2>MicroVM Sessions</h2>
+          <span class="badge" id="sessions-count-badge">0 VMs</span>
+        </div>
+        <div id="sessions-list" class="sessions-list">
+          <div class="empty-sessions">
+            No microVMs spawned yet. Configure Memory &amp; Disk above and press Play.
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right-Hand Widget: Interactive WebConsole & SSH Connection Info -->
+    <section class="console-widget" id="console-widget">
+      <div id="console-empty-state" class="console-empty">
+        <div class="empty-card">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2" y="3" width="20" height="18" rx="3"/>
+              <path d="M7 9l3 3-3 3M12 15h5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h3>Interactive MicroVM WebConsole</h3>
+          <p>
+            Click any active microVM session on the left to open an interactive shell inside the VM,
+            or press <strong>Play (Launch microVM)</strong> to boot a fresh Firecracker instance in ~1 second.
+          </p>
+        </div>
+      </div>
+
+      <div id="console-active-view" class="console-active hidden">
+        <div class="console-header">
+          <div class="console-vm-title">
+            <span class="status-dot" id="console-status-dot"></span>
+            <strong id="console-vm-name">-</strong>
+            <span class="vm-id-tag" id="console-vm-id"></span>
+            <span class="vm-spec-summary" id="console-vm-specs"></span>
+          </div>
+
+          <div class="console-controls">
+            <div class="tab-group" role="tablist">
+              <button type="button" class="tab-btn active" data-mode="ssh" id="tab-ssh">
+                Interactive Shell (SSH)
+              </button>
+              <button type="button" class="tab-btn" data-mode="serial" id="tab-serial">
+                Serial Console (ttyS0)
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-new-shell" title="Reconnect / fresh shell">
+              Reconnect
+            </button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-term" title="Clear terminal screen">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div class="ssh-bar" id="ssh-bar">
+          <div class="ssh-item">
+            <span class="ssh-label">SSH (Localhost):</span>
+            <code id="ssh-cmd-local">-</code>
+            <button type="button" class="copy-btn" data-copy-target="ssh-cmd-local">Copy</button>
+          </div>
+          <div class="ssh-item" id="ssh-ip-row">
+            <span class="ssh-label">SSH (Direct IP):</span>
+            <code id="ssh-cmd-ip">-</code>
+            <button type="button" class="copy-btn" data-copy-target="ssh-cmd-ip">Copy</button>
+          </div>
+          <div class="ssh-item ssh-pw-item">
+            <span class="ssh-label">Password:</span>
+            <code id="ssh-pw-val">firecracker</code>
+            <button type="button" class="copy-btn" data-copy-target="ssh-pw-val">Copy</button>
+          </div>
+        </div>
+
+        <div id="terminals-stage" class="terminals-stage"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/vendor/xterm.js"></script>
+  <script src="/static/vendor/addon-fit.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

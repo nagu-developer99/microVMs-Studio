@@ -1,0 +1,11 @@
+FROM python:3.12-slim
+
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+    && apt-get install -y --no-install-recommends \
+       iproute2 \
+       iptables \
+       e2fsprogs \
+       squashfs-tools \
+       openssh-client \
+       procps \
+    && rm -rf /var/lib/apt/lists/*
